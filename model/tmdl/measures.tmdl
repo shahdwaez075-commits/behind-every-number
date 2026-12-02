@@ -1,0 +1,818 @@
+createOrReplace
+
+	table _Measures
+
+		measure 'Population' =
+				VAR _yr = CALCULATE ( MAX ( 'fact Population'[year] ) )
+				RETURN
+				    IF (
+				        ISFILTERED ( 'dim Geography' ),
+				        CALCULATE ( SUM ( 'fact Population'[population] ), 'fact Population'[year] = _yr ),
+				        CALCULATE ( SUM ( 'fact Population'[population] ), 'fact Population'[year] = _yr, 'dim Geography'[geo_pcode] = "PS" )
+				    )
+			formatString: #,0
+			displayFolder: 1 الشعب واللاجئين
+
+		measure 'Density per km2' =
+				VAR _area =
+				    IF (
+				        ISFILTERED ( 'dim Geography' ),
+				        SUM ( 'dim Geography'[area_sqkm] ),
+				        CALCULATE ( SUM ( 'dim Geography'[area_sqkm] ), 'dim Geography'[geo_pcode] = "PS" )
+				    )
+				RETURN DIVIDE ( [Population], _area )
+			formatString: #,0
+			displayFolder: 1 الشعب واللاجئين
+
+		measure 'Growth % vs 2016' =
+				VAR _cur = [Population]
+				VAR _base = CALCULATE ( [Population], REMOVEFILTERS ( 'dim Year' ), 'dim Year'[year] = 2016 )
+				RETURN IF ( ISBLANK ( _cur ) || ISBLANK ( _base ), BLANK (), DIVIDE ( _cur, _base ) - 1 )
+			formatString: 0.0%
+			displayFolder: 1 الشعب واللاجئين
+
+		measure 'Gaza share %' =
+				DIVIDE (
+				    CALCULATE ( [Population], REMOVEFILTERS ( 'dim Geography' ), 'dim Geography'[geo_pcode] = "PS02" ),
+				    CALCULATE ( [Population], REMOVEFILTERS ( 'dim Geography' ), 'dim Geography'[geo_pcode] = "PS" )
+				)
+			formatString: 0.0%
+			displayFolder: 1 الشعب واللاجئين
+
+		measure 'Gaza density per km2' =
+				CALCULATE ( [Density per km2], REMOVEFILTERS ( 'dim Geography' ), 'dim Geography'[geo_pcode] = "PS02" )
+			formatString: #,0
+			displayFolder: 1 الشعب واللاجئين
+
+		measure 'Projection label' =
+				IF ( CALCULATE ( MAX ( 'fact Population'[year] ) ) >= 2022, "PCBS pre-war projection", BLANK () )
+			displayFolder: 1 الشعب واللاجئين
+
+		measure 'Children share %' =
+				DIVIDE (
+				    CALCULATE ( SUM ( 'fact PopulationAgeSex2023'[population] ), 'fact PopulationAgeSex2023'[age_order] <= 3 ),
+				    SUM ( 'fact PopulationAgeSex2023'[population] )
+				)
+			formatString: 0.0%
+			displayFolder: 1 الشعب واللاجئين
+
+		measure 'Dependency ratio' =
+				VAR _young = CALCULATE ( SUM ( 'fact PopulationAgeSex2023'[population] ), 'fact PopulationAgeSex2023'[age_order] <= 3 )
+				VAR _old = CALCULATE ( SUM ( 'fact PopulationAgeSex2023'[population] ), 'fact PopulationAgeSex2023'[age_order] >= 14 )
+				VAR _work = CALCULATE ( SUM ( 'fact PopulationAgeSex2023'[population] ), 'fact PopulationAgeSex2023'[age_order] >= 4, 'fact PopulationAgeSex2023'[age_order] <= 13 )
+				RETURN DIVIDE ( _young + _old, _work ) * 100
+			formatString: 0.0
+			displayFolder: 1 الشعب واللاجئين
+
+		measure 'Pyramid value' =
+				SUMX (
+				    VALUES ( 'fact PopulationAgeSex2023'[sex] ),
+				    IF ( 'fact PopulationAgeSex2023'[sex] = "M", -1, 1 ) * CALCULATE ( SUM ( 'fact PopulationAgeSex2023'[population] ) )
+				)
+			formatString: #,0;#,0
+			displayFolder: 1 الشعب واللاجئين
+
+		measure 'Refugees UNRWA' =
+				VAR _y = CALCULATE ( MAX ( 'fact RefugeesUNRWA'[year] ) )
+				RETURN CALCULATE ( SUM ( 'fact RefugeesUNRWA'[refugees] ), 'fact RefugeesUNRWA'[year] = _y )
+			formatString: #,0
+			displayFolder: 1 الشعب واللاجئين
+
+		measure 'Refugees by year' =
+				SUM ( 'fact RefugeesUNRWA'[refugees] )
+			formatString: #,0
+			displayFolder: 1 الشعب واللاجئين
+
+		measure 'Refugees growth x since 1960' =
+				DIVIDE (
+				    [Refugees UNRWA],
+				    CALCULATE ( SUM ( 'fact RefugeesUNRWA'[refugees] ), REMOVEFILTERS ( 'dim Year' ), 'fact RefugeesUNRWA'[year] = 1960 )
+				)
+			formatString: 0.0"x"
+			displayFolder: 1 الشعب واللاجئين
+
+		measure 'Refugees outside Palestine %' =
+				DIVIDE ( CALCULATE ( [Refugees UNRWA], 'fact RefugeesUNRWA'[host_code] <> "PSE" ), [Refugees UNRWA] )
+			formatString: 0.0%
+			displayFolder: 1 الشعب واللاجئين
+
+		measure 'Damaged structures (latest round)' =
+				VAR _r = CALCULATE ( MAX ( 'fact DamageByRound'[round_no] ) )
+				RETURN CALCULATE ( SUM ( 'fact DamageByRound'[n_sites] ), 'fact DamageByRound'[round_no] = _r )
+			formatString: #,0
+			displayFolder: 2 الأرض
+
+		measure 'Damaged structures by round' =
+				SUM ( 'fact DamageByRound'[n_sites] )
+			formatString: #,0
+			displayFolder: 2 الأرض
+
+		measure 'Destroyed structures (satellite)' =
+				CALCULATE ( [Damaged structures (latest round)], 'dim DamageClass'[damage_class] = 1 )
+			formatString: #,0
+			displayFolder: 2 الأرض
+
+		measure 'Severely damaged structures' =
+				CALCULATE ( [Damaged structures (latest round)], 'dim DamageClass'[damage_class] = 2 )
+			formatString: #,0
+			displayFolder: 2 الأرض
+
+		measure 'Destroyed share %' =
+				DIVIDE ( [Destroyed structures (satellite)], [Damaged structures (latest round)] )
+			formatString: 0.0%
+			displayFolder: 2 الأرض
+
+		measure 'Damaged structures per km2' =
+				DIVIDE ( [Damaged structures (latest round)], SUM ( 'dim Geography'[area_sqkm] ) )
+			formatString: #,0
+			displayFolder: 2 الأرض
+
+		measure 'Damage sites (map)' =
+				COUNTROWS ( 'dim DamageSite' )
+			formatString: #,0
+			displayFolder: 2 الأرض
+
+		measure 'Buildings (cumulative)' =
+				SUMX (
+				    VALUES ( 'fact BuildingsDamagedDaily'[category] ),
+				    SUMX (
+				        VALUES ( 'fact BuildingsDamagedDaily'[status] ),
+				        VAR _d = CALCULATE ( MAX ( 'fact BuildingsDamagedDaily'[date_key] ) )
+				        RETURN CALCULATE ( SUM ( 'fact BuildingsDamagedDaily'[count_cum] ), 'fact BuildingsDamagedDaily'[date_key] = _d )
+				    )
+				)
+			formatString: #,0
+			displayFolder: 2 الأرض
+
+		measure 'Homes destroyed' =
+				CALCULATE ( [Buildings (cumulative)], 'fact BuildingsDamagedDaily'[category] = "residential", 'fact BuildingsDamagedDaily'[status] = "destroyed" )
+			formatString: #,0
+			displayFolder: 2 الأرض
+
+		measure 'Mosques destroyed' =
+				CALCULATE ( [Buildings (cumulative)], 'fact BuildingsDamagedDaily'[category] = "mosque", 'fact BuildingsDamagedDaily'[status] = "destroyed" )
+			formatString: #,0
+			displayFolder: 2 الأرض
+
+		measure 'Churches destroyed' =
+				CALCULATE ( [Buildings (cumulative)], 'fact BuildingsDamagedDaily'[category] = "church", 'fact BuildingsDamagedDaily'[status] = "destroyed" )
+			formatString: #,0
+			displayFolder: 2 الأرض
+
+		measure 'Schools destroyed or damaged' =
+				CALCULATE ( [Buildings (cumulative)], 'fact BuildingsDamagedDaily'[category] = "education" )
+			formatString: #,0
+			displayFolder: 2 الأرض
+
+		measure 'WB structures demolished' =
+				SUM ( 'fact WBDemolitionsAnnual'[structures_demolished] )
+			formatString: #,0
+			displayFolder: 2 الأرض
+
+		measure 'WB demolitions since 2023' =
+				CALCULATE ( SUM ( 'fact WBDemolitionsAnnual'[structures_demolished] ), REMOVEFILTERS ( 'dim Year' ), 'fact WBDemolitionsAnnual'[year] >= 2023 )
+			formatString: #,0
+			displayFolder: 2 الأرض
+
+		measure 'WB demolitions avg per year 2009-2022' =
+				CALCULATE (
+				    AVERAGE ( 'fact WBDemolitionsAnnual'[structures_demolished] ),
+				    REMOVEFILTERS ( 'dim Year' ),
+				    'fact WBDemolitionsAnnual'[year] <= 2022
+				)
+			formatString: #,0
+			displayFolder: 2 الأرض
+
+		measure 'WB displaced by demolitions (total)' =
+				24149
+			formatString: #,0
+			displayFolder: 2 الأرض
+
+		measure 'Killed' =
+				VAR _d = CALCULATE ( MAX ( 'fact CasualtiesDaily'[date_key] ), NOT ISBLANK ( 'fact CasualtiesDaily'[killed_cum] ) )
+				RETURN CALCULATE ( SUM ( 'fact CasualtiesDaily'[killed_cum] ), 'fact CasualtiesDaily'[date_key] = _d )
+			formatString: #,0
+			displayFolder: 3 الناس (الضحايا)
+
+		measure 'Injured' =
+				VAR _d = CALCULATE ( MAX ( 'fact CasualtiesDaily'[date_key] ), NOT ISBLANK ( 'fact CasualtiesDaily'[injured_cum] ) )
+				RETURN CALCULATE ( SUM ( 'fact CasualtiesDaily'[injured_cum] ), 'fact CasualtiesDaily'[date_key] = _d )
+			formatString: #,0
+			displayFolder: 3 الناس (الضحايا)
+
+		measure 'Children killed' =
+				VAR _d = CALCULATE ( MAX ( 'fact CasualtiesDaily'[date_key] ), NOT ISBLANK ( 'fact CasualtiesDaily'[children_killed_cum] ) )
+				RETURN CALCULATE ( SUM ( 'fact CasualtiesDaily'[children_killed_cum] ), 'fact CasualtiesDaily'[date_key] = _d )
+			formatString: #,0
+			displayFolder: 3 الناس (الضحايا)
+
+		measure 'Women killed' =
+				VAR _d = CALCULATE ( MAX ( 'fact CasualtiesDaily'[date_key] ), NOT ISBLANK ( 'fact CasualtiesDaily'[women_killed_cum] ) )
+				RETURN CALCULATE ( SUM ( 'fact CasualtiesDaily'[women_killed_cum] ), 'fact CasualtiesDaily'[date_key] = _d )
+			formatString: #,0
+			displayFolder: 3 الناس (الضحايا)
+
+		measure 'Medical staff killed' =
+				VAR _d = CALCULATE ( MAX ( 'fact CasualtiesDaily'[date_key] ), NOT ISBLANK ( 'fact CasualtiesDaily'[medical_killed_cum] ) )
+				RETURN CALCULATE ( SUM ( 'fact CasualtiesDaily'[medical_killed_cum] ), 'fact CasualtiesDaily'[date_key] = _d )
+			formatString: #,0
+			displayFolder: 3 الناس (الضحايا)
+
+		measure 'Journalists killed' =
+				VAR _d = CALCULATE ( MAX ( 'fact CasualtiesDaily'[date_key] ), NOT ISBLANK ( 'fact CasualtiesDaily'[press_killed_cum] ) )
+				RETURN CALCULATE ( SUM ( 'fact CasualtiesDaily'[press_killed_cum] ), 'fact CasualtiesDaily'[date_key] = _d )
+			formatString: #,0
+			displayFolder: 3 الناس (الضحايا)
+
+		measure 'Civil defense killed' =
+				VAR _d = CALCULATE ( MAX ( 'fact CasualtiesDaily'[date_key] ), NOT ISBLANK ( 'fact CasualtiesDaily'[civil_defense_killed_cum] ) )
+				RETURN CALCULATE ( SUM ( 'fact CasualtiesDaily'[civil_defense_killed_cum] ), 'fact CasualtiesDaily'[date_key] = _d )
+			formatString: #,0
+			displayFolder: 3 الناس (الضحايا)
+
+		measure 'Famine deaths' =
+				VAR _d = CALCULATE ( MAX ( 'fact CasualtiesDaily'[date_key] ), NOT ISBLANK ( 'fact CasualtiesDaily'[famine_deaths_cum] ) )
+				RETURN CALCULATE ( SUM ( 'fact CasualtiesDaily'[famine_deaths_cum] ), 'fact CasualtiesDaily'[date_key] = _d )
+			formatString: #,0
+			displayFolder: 3 الناس (الضحايا)
+
+		measure 'Child famine deaths' =
+				VAR _d = CALCULATE ( MAX ( 'fact CasualtiesDaily'[date_key] ), NOT ISBLANK ( 'fact CasualtiesDaily'[child_famine_deaths_cum] ) )
+				RETURN CALCULATE ( SUM ( 'fact CasualtiesDaily'[child_famine_deaths_cum] ), 'fact CasualtiesDaily'[date_key] = _d )
+			formatString: #,0
+			displayFolder: 3 الناس (الضحايا)
+
+		measure 'Aid seekers killed' =
+				VAR _d = CALCULATE ( MAX ( 'fact CasualtiesDaily'[date_key] ), NOT ISBLANK ( 'fact CasualtiesDaily'[aid_seekers_killed_cum] ) )
+				RETURN CALCULATE ( SUM ( 'fact CasualtiesDaily'[aid_seekers_killed_cum] ), 'fact CasualtiesDaily'[date_key] = _d )
+			formatString: #,0
+			displayFolder: 3 الناس (الضحايا)
+
+		measure 'Settler attacks' =
+				VAR _d = CALCULATE ( MAX ( 'fact CasualtiesDaily'[date_key] ), NOT ISBLANK ( 'fact CasualtiesDaily'[settler_attacks_cum] ) )
+				RETURN CALCULATE ( SUM ( 'fact CasualtiesDaily'[settler_attacks_cum] ), 'fact CasualtiesDaily'[date_key] = _d )
+			formatString: #,0
+			displayFolder: 3 الناس (الضحايا)
+
+		measure 'Killed daily' =
+				SUM ( 'fact CasualtiesDaily'[killed_daily] )
+			formatString: #,0
+			displayFolder: 3 الناس (الضحايا)
+
+		measure 'Gaza killed' =
+				CALCULATE ( [Killed], REMOVEFILTERS ( 'dim Geography' ), 'dim Geography'[geo_pcode] = "PS02" )
+			formatString: #,0
+			displayFolder: 3 الناس (الضحايا)
+
+		measure 'West Bank killed' =
+				CALCULATE ( [Killed], REMOVEFILTERS ( 'dim Geography' ), 'dim Geography'[geo_pcode] = "PS01" )
+			formatString: #,0
+			displayFolder: 3 الناس (الضحايا)
+
+		measure 'Children and women share %' =
+				DIVIDE (
+				    CALCULATE ( [Children killed] + [Women killed], REMOVEFILTERS ( 'dim Geography' ), 'dim Geography'[geo_pcode] = "PS02" ),
+				    CALCULATE ( [Killed], REMOVEFILTERS ( 'dim Geography' ), 'dim Geography'[geo_pcode] = "PS02" )
+				)
+			formatString: 0.0%
+			displayFolder: 3 الناس (الضحايا)
+
+		measure 'Killed per 1,000 Gaza residents' =
+				DIVIDE (
+				    [Gaza killed],
+				    CALCULATE ( SUM ( 'fact Population'[population] ), REMOVEFILTERS ( 'dim Geography' ), REMOVEFILTERS ( 'dim Year' ),
+				        'dim Geography'[geo_pcode] = "PS02", 'fact Population'[year] = 2023 )
+				) * 1000
+			formatString: 0.0
+			displayFolder: 3 الناس (الضحايا)
+
+		measure 'Casualties as of' =
+				VAR _k = CALCULATE ( MAX ( 'fact CasualtiesDaily'[date_key] ) )
+				RETURN IF ( ISBLANK ( _k ), BLANK (), FORMAT ( DATE ( INT ( _k / 10000 ), MOD ( INT ( _k / 100 ), 100 ), MOD ( _k, 100 ) ), "d MMM yyyy" ) )
+			displayFolder: 3 الناس (الضحايا)
+
+		measure 'IDPs' =
+				VAR _y = CALCULATE ( MAX ( 'fact DisplacementAnnual'[year] ), REMOVEFILTERS ( 'dim Geography' ) )
+				RETURN CALCULATE ( SUM ( 'fact DisplacementAnnual'[total_displacement] ), REMOVEFILTERS ( 'dim Geography' ), 'fact DisplacementAnnual'[year] = _y )
+			formatString: #,0
+			displayFolder: 4 النزوح
+
+		measure 'New displacements' =
+				VAR _y = CALCULATE ( MAX ( 'fact DisplacementAnnual'[year] ), REMOVEFILTERS ( 'dim Geography' ) )
+				RETURN CALCULATE ( SUM ( 'fact DisplacementAnnual'[new_displacement] ), REMOVEFILTERS ( 'dim Geography' ), 'fact DisplacementAnnual'[year] = _y )
+			formatString: #,0
+			displayFolder: 4 النزوح
+
+		measure 'IDPs % of Palestine' =
+				VAR _y = CALCULATE ( MAX ( 'fact DisplacementAnnual'[year] ), REMOVEFILTERS ( 'dim Geography' ) )
+				VAR _pop = CALCULATE ( SUM ( 'fact Population'[population] ), REMOVEFILTERS ( 'dim Geography' ), REMOVEFILTERS ( 'dim Year' ),
+				    'dim Geography'[geo_pcode] = "PS", 'fact Population'[year] = _y )
+				RETURN DIVIDE ( [IDPs], _pop )
+			formatString: 0.0%
+			displayFolder: 4 النزوح
+
+		measure 'Movements per Gaza resident' =
+				VAR _y = CALCULATE ( MAX ( 'fact DisplacementAnnual'[year] ), REMOVEFILTERS ( 'dim Geography' ) )
+				VAR _pop = CALCULATE ( SUM ( 'fact Population'[population] ), REMOVEFILTERS ( 'dim Geography' ), REMOVEFILTERS ( 'dim Year' ),
+				    'dim Geography'[geo_pcode] = "PS02", 'fact Population'[year] = _y )
+				RETURN IF ( _y >= 2023, DIVIDE ( [New displacements], _pop ) )
+			formatString: 0.00
+			displayFolder: 4 النزوح
+
+		measure 'Event figure' =
+				SUM ( 'fact DisplacementEvent'[figure] )
+			formatString: #,0
+			displayFolder: 4 النزوح
+
+		measure 'Exact figures %' =
+				DIVIDE ( CALCULATE ( SUM ( 'fact DisplacementEvent'[figure] ), 'fact DisplacementEvent'[qualifier] = "total" ), SUM ( 'fact DisplacementEvent'[figure] ) )
+			formatString: 0.0%
+			displayFolder: 4 النزوح
+
+		measure 'Disaster displacements' =
+				SUM ( 'fact DisplacementDisaster'[new_displacement] )
+			formatString: #,0
+			displayFolder: 4 النزوح
+
+		measure 'Price per unit' =
+				AVERAGE ( 'fact FoodPrice'[price_ils_per_base_unit] )
+			formatString: #,0.00
+			displayFolder: 5 الحياة اليومية
+
+		measure 'Price index' =
+				VAR _cur = CALCULATE ( [Price per unit], 'fact FoodPrice'[coverage_regime] = "region_level" )
+				VAR _base = CALCULATE ( [Price per unit], 'fact FoodPrice'[coverage_regime] = "region_level",
+				    REMOVEFILTERS ( 'dim Date' ), REMOVEFILTERS ( 'dim Year' ), 'dim Date'[year_month] = "2023-09" )
+				RETURN DIVIDE ( _cur, _base ) * 100
+			formatString: #,0
+			displayFolder: 5 الحياة اليومية
+
+		measure 'Basket index' =
+				AVERAGEX ( CALCULATETABLE ( VALUES ( 'dim Commodity'[commodity_id] ), 'dim Commodity'[is_non_food] = 0 ), [Price index] )
+			formatString: #,0
+			displayFolder: 5 الحياة اليومية
+
+		measure 'Gaza basket index peak' =
+				CALCULATE ( MAXX ( VALUES ( 'dim Date'[year_month] ), [Basket index] ), REMOVEFILTERS ( 'dim Geography' ), 'dim Geography'[geo_pcode] = "PS02" )
+			formatString: #,0
+			displayFolder: 5 الحياة اليومية
+
+		measure 'Gaza to West Bank ratio' =
+				DIVIDE (
+				    CALCULATE ( [Price per unit], REMOVEFILTERS ( 'dim Geography' ), 'dim Geography'[region_pcode] = "PS02" ),
+				    CALCULATE ( [Price per unit], REMOVEFILTERS ( 'dim Geography' ), 'dim Geography'[region_pcode] = "PS01" )
+				)
+			formatString: 0.0"x"
+			displayFolder: 5 الحياة اليومية
+
+		measure 'Peak price' =
+				MAXX ( VALUES ( 'dim Date'[year_month] ), [Price per unit] )
+			formatString: #,0.00
+			displayFolder: 5 الحياة اليومية
+
+		measure 'Peak month' =
+				VAR _t = TOPN ( 1, FILTER ( ADDCOLUMNS ( VALUES ( 'dim Date'[year_month] ), "@p", [Price per unit] ), NOT ISBLANK ( [@p] ) ), [@p], DESC )
+				RETURN MAXX ( _t, 'dim Date'[year_month] )
+			displayFolder: 5 الحياة اليومية
+
+		measure 'IPC phase 3+ %' =
+				DIVIDE (
+				    CALCULATE ( SUM ( 'fact FoodInsecurityIPC'[people] ), 'fact FoodInsecurityIPC'[phase_code] IN { "3", "4", "5" }, 'fact FoodInsecurityIPC'[validity] = "current", 'fact FoodInsecurityIPC'[analysis_status] = "analysed" ),
+				    CALCULATE ( SUM ( 'fact FoodInsecurityIPC'[people] ), 'fact FoodInsecurityIPC'[phase_code] = "ALL", 'fact FoodInsecurityIPC'[validity] = "current", 'fact FoodInsecurityIPC'[analysis_status] = "analysed" )
+				)
+			formatString: 0.0%
+			displayFolder: 5 الحياة اليومية
+
+		measure 'IPC phase 5 %' =
+				DIVIDE (
+				    CALCULATE ( SUM ( 'fact FoodInsecurityIPC'[people] ), 'fact FoodInsecurityIPC'[phase_code] = "5", 'fact FoodInsecurityIPC'[validity] = "current", 'fact FoodInsecurityIPC'[analysis_status] = "analysed" ),
+				    CALCULATE ( SUM ( 'fact FoodInsecurityIPC'[people] ), 'fact FoodInsecurityIPC'[phase_code] = "ALL", 'fact FoodInsecurityIPC'[validity] = "current", 'fact FoodInsecurityIPC'[analysis_status] = "analysed" )
+				)
+			formatString: 0.0%
+			displayFolder: 5 الحياة اليومية
+
+		measure 'IPC people by phase' =
+				CALCULATE ( SUM ( 'fact FoodInsecurityIPC'[people] ), 'fact FoodInsecurityIPC'[is_aggregate] = 0, 'fact FoodInsecurityIPC'[validity] = "current", 'fact FoodInsecurityIPC'[analysis_status] = "analysed" )
+			formatString: #,0
+			displayFolder: 5 الحياة اليومية
+
+		measure 'Forecast actual' =
+				CALCULATE ( SUM ( 'ml PriceForecast'[value] ), 'ml PriceForecast'[value_type] = "actual" )
+			formatString: #,0.00
+			displayFolder: 5 الحياة اليومية
+
+		measure 'Forecast value' =
+				IF (
+				    HASONEVALUE ( 'ml PriceForecast'[model_name] ),
+				    CALCULATE ( SUM ( 'ml PriceForecast'[value] ), 'ml PriceForecast'[value_type] = "forecast" ),
+				    CALCULATE ( SUM ( 'ml PriceForecast'[value] ), 'ml PriceForecast'[value_type] = "forecast", 'ml PriceForecast'[model_name] = "ets_damped" )
+				)
+			formatString: #,0.00
+			displayFolder: 5 الحياة اليومية
+
+		measure 'Forecast lower' =
+				IF (
+				    HASONEVALUE ( 'ml PriceForecast'[model_name] ),
+				    CALCULATE ( SUM ( 'ml PriceForecast'[lower_80] ), 'ml PriceForecast'[value_type] = "forecast" ),
+				    CALCULATE ( SUM ( 'ml PriceForecast'[lower_80] ), 'ml PriceForecast'[value_type] = "forecast", 'ml PriceForecast'[model_name] = "ets_damped" )
+				)
+			formatString: #,0.00
+			displayFolder: 5 الحياة اليومية
+
+		measure 'Forecast upper' =
+				IF (
+				    HASONEVALUE ( 'ml PriceForecast'[model_name] ),
+				    CALCULATE ( SUM ( 'ml PriceForecast'[upper_80] ), 'ml PriceForecast'[value_type] = "forecast" ),
+				    CALCULATE ( SUM ( 'ml PriceForecast'[upper_80] ), 'ml PriceForecast'[value_type] = "forecast", 'ml PriceForecast'[model_name] = "ets_damped" )
+				)
+			formatString: #,0.00
+			displayFolder: 5 الحياة اليومية
+
+		measure 'Actual price' =
+				SUM ( 'ml PriceCounterfactual'[actual] )
+			formatString: #,0.00
+			displayFolder: 5 الحياة اليومية
+
+		measure 'Expected price (no war)' =
+				SUM ( 'ml PriceCounterfactual'[expected] )
+			formatString: #,0.00
+			displayFolder: 5 الحياة اليومية
+
+		measure 'Expected lower' =
+				SUM ( 'ml PriceCounterfactual'[lower_80] )
+			formatString: #,0.00
+			displayFolder: 5 الحياة اليومية
+
+		measure 'Expected upper' =
+				SUM ( 'ml PriceCounterfactual'[upper_80] )
+			formatString: #,0.00
+			displayFolder: 5 الحياة اليومية
+
+		measure 'Price gap' =
+				SUM ( 'ml PriceCounterfactual'[gap] )
+			formatString: #,0.00
+			displayFolder: 5 الحياة اليومية
+
+		measure 'Times expected' =
+				DIVIDE ( SUM ( 'ml PriceCounterfactual'[actual] ), SUM ( 'ml PriceCounterfactual'[expected] ) )
+			formatString: 0.0"x"
+			displayFolder: 5 الحياة اليومية
+
+		measure 'Aid trucks' =
+				COUNTROWS ( 'fact AidTrucks' )
+			formatString: #,0
+			displayFolder: 6 المساعدات
+
+		measure 'Food trucks' =
+				CALCULATE ( [Aid trucks], 'fact AidTrucks'[cargo_category] = "Food Items" )
+			formatString: #,0
+			displayFolder: 6 المساعدات
+
+		measure 'Medical trucks' =
+				CALCULATE ( [Aid trucks], 'fact AidTrucks'[cargo_category] = "Medical Supplies" )
+			formatString: #,0
+			displayFolder: 6 المساعدات
+
+		measure 'Food share of trucks %' =
+				DIVIDE ( [Food trucks], [Aid trucks] )
+			formatString: 0.0%
+			displayFolder: 6 المساعدات
+
+		measure 'Trucks via Rafah %' =
+				DIVIDE ( CALCULATE ( [Aid trucks], 'fact AidTrucks'[entry_route] = "Rafah (Egypt border)" ), [Aid trucks] )
+			formatString: 0.0%
+			displayFolder: 6 المساعدات
+
+		measure 'Trucks per delivery day' =
+				DIVIDE ( [Aid trucks], DISTINCTCOUNT ( 'fact AidTrucks'[date_key] ) )
+			formatString: #,0
+			displayFolder: 6 المساعدات
+
+		measure 'Donor countries' =
+				DISTINCTCOUNT ( 'fact AidTrucks'[donor_country] )
+			formatString: #,0
+			displayFolder: 6 المساعدات
+
+		measure 'UN2720 tonnes delivered' =
+				SUM ( 'fact AidUN2720Monthly'[tonnes_delivered] )
+			formatString: #,0
+			displayFolder: 6 المساعدات
+
+		measure 'UN2720 pallets offloaded' =
+				SUM ( 'fact AidUN2720Monthly'[pallets_offloaded] )
+			formatString: #,0
+			displayFolder: 6 المساعدات
+
+		measure 'Months with no aid' =
+				CALCULATE ( COUNTROWS ( 'ml AidNeedGapMonthly' ), 'ml AidNeedGapMonthly'[food_tonnes] = 0 )
+			formatString: #,0
+			displayFolder: 6 المساعدات
+
+		measure 'Indicator value' =
+				SUM ( 'fact WorldBank'[value] )
+			formatString: #,0.0
+			displayFolder: 7 الاقتصاد
+
+		measure 'GDP (billion USD)' =
+				VAR _y = CALCULATE ( MAX ( 'fact WorldBank'[year] ), 'fact WorldBank'[indicator_code] = "NY.GDP.MKTP.CD", NOT ISBLANK ( 'fact WorldBank'[value] ) )
+				RETURN CALCULATE ( SUM ( 'fact WorldBank'[value] ), 'fact WorldBank'[indicator_code] = "NY.GDP.MKTP.CD", 'fact WorldBank'[year] = _y ) / 1000000000
+			formatString: #,0.0
+			displayFolder: 7 الاقتصاد
+
+		measure 'GDP growth %' =
+				VAR _y = CALCULATE ( MAX ( 'fact WorldBank'[year] ), 'fact WorldBank'[indicator_code] = "NY.GDP.MKTP.KD.ZG", NOT ISBLANK ( 'fact WorldBank'[value] ) )
+				RETURN CALCULATE ( SUM ( 'fact WorldBank'[value] ), 'fact WorldBank'[indicator_code] = "NY.GDP.MKTP.KD.ZG", 'fact WorldBank'[year] = _y ) / 1
+			formatString: 0.0
+			displayFolder: 7 الاقتصاد
+
+		measure 'GDP per capita (USD)' =
+				VAR _y = CALCULATE ( MAX ( 'fact WorldBank'[year] ), 'fact WorldBank'[indicator_code] = "NY.GDP.PCAP.CD", NOT ISBLANK ( 'fact WorldBank'[value] ) )
+				RETURN CALCULATE ( SUM ( 'fact WorldBank'[value] ), 'fact WorldBank'[indicator_code] = "NY.GDP.PCAP.CD", 'fact WorldBank'[year] = _y ) / 1
+			formatString: #,0
+			displayFolder: 7 الاقتصاد
+
+		measure 'Inflation %' =
+				VAR _y = CALCULATE ( MAX ( 'fact WorldBank'[year] ), 'fact WorldBank'[indicator_code] = "FP.CPI.TOTL.ZG", NOT ISBLANK ( 'fact WorldBank'[value] ) )
+				RETURN CALCULATE ( SUM ( 'fact WorldBank'[value] ), 'fact WorldBank'[indicator_code] = "FP.CPI.TOTL.ZG", 'fact WorldBank'[year] = _y ) / 1
+			formatString: 0.0
+			displayFolder: 7 الاقتصاد
+
+		measure 'Poverty rate %' =
+				VAR _y = CALCULATE ( MAX ( 'fact WorldBank'[year] ), 'fact WorldBank'[indicator_code] = "SI.POV.NAHC", NOT ISBLANK ( 'fact WorldBank'[value] ) )
+				RETURN CALCULATE ( SUM ( 'fact WorldBank'[value] ), 'fact WorldBank'[indicator_code] = "SI.POV.NAHC", 'fact WorldBank'[year] = _y ) / 1
+			formatString: 0.0
+			displayFolder: 7 الاقتصاد
+
+		measure 'Life expectancy' =
+				VAR _y = CALCULATE ( MAX ( 'fact WorldBank'[year] ), 'fact WorldBank'[indicator_code] = "SP.DYN.LE00.IN", NOT ISBLANK ( 'fact WorldBank'[value] ) )
+				RETURN CALCULATE ( SUM ( 'fact WorldBank'[value] ), 'fact WorldBank'[indicator_code] = "SP.DYN.LE00.IN", 'fact WorldBank'[year] = _y ) / 1
+			formatString: 0.0
+			displayFolder: 7 الاقتصاد
+
+		measure 'GDP change vs 2022 %' =
+				VAR _y = CALCULATE ( MAX ( 'fact WorldBank'[year] ), 'fact WorldBank'[indicator_code] = "NY.GDP.MKTP.CD", NOT ISBLANK ( 'fact WorldBank'[value] ) )
+				VAR _now = CALCULATE ( SUM ( 'fact WorldBank'[value] ), 'fact WorldBank'[indicator_code] = "NY.GDP.MKTP.CD", 'fact WorldBank'[year] = _y )
+				VAR _pre = CALCULATE ( SUM ( 'fact WorldBank'[value] ), REMOVEFILTERS ( 'dim Year' ), 'fact WorldBank'[indicator_code] = "NY.GDP.MKTP.CD", 'fact WorldBank'[year] = 2022 )
+				RETURN DIVIDE ( _now, _pre ) - 1
+			formatString: 0.0%
+			displayFolder: 7 الاقتصاد
+
+		measure 'Unemployment rate %' =
+				VAR _y = CALCULATE ( MAX ( 'fact UnemploymentILO'[year] ), 'fact UnemploymentILO'[indicator_code] = "UNE_DEAP_SEX_AGE_RT", 'fact UnemploymentILO'[sex] = "Total", 'fact UnemploymentILO'[age_class] = "AGE_YTHADULT_YGE15" )
+				RETURN CALCULATE ( SUM ( 'fact UnemploymentILO'[value] ), 'fact UnemploymentILO'[indicator_code] = "UNE_DEAP_SEX_AGE_RT", 'fact UnemploymentILO'[sex] = "Total", 'fact UnemploymentILO'[age_class] = "AGE_YTHADULT_YGE15", 'fact UnemploymentILO'[year] = _y )
+			formatString: 0.0
+			displayFolder: 7 الاقتصاد
+
+		measure 'Youth unemployment rate %' =
+				VAR _y = CALCULATE ( MAX ( 'fact UnemploymentILO'[year] ), 'fact UnemploymentILO'[indicator_code] = "UNE_DEAP_SEX_AGE_RT", 'fact UnemploymentILO'[sex] = "Total", 'fact UnemploymentILO'[age_class] = "AGE_YTHADULT_Y15-24" )
+				RETURN CALCULATE ( SUM ( 'fact UnemploymentILO'[value] ), 'fact UnemploymentILO'[indicator_code] = "UNE_DEAP_SEX_AGE_RT", 'fact UnemploymentILO'[sex] = "Total", 'fact UnemploymentILO'[age_class] = "AGE_YTHADULT_Y15-24", 'fact UnemploymentILO'[year] = _y )
+			formatString: 0.0
+			displayFolder: 7 الاقتصاد
+
+		measure 'Unemployment rate by year' =
+				CALCULATE ( SUM ( 'fact UnemploymentILO'[value] ), 'fact UnemploymentILO'[indicator_code] = "UNE_DEAP_SEX_AGE_RT", 'fact UnemploymentILO'[sex] = "Total", 'fact UnemploymentILO'[age_class] = "AGE_YTHADULT_YGE15" )
+			formatString: 0.0
+			displayFolder: 7 الاقتصاد
+
+		measure 'Food delivered (t)' =
+				SUM ( 'ml AidNeedGapMonthly'[food_tonnes] )
+			formatString: #,0
+			displayFolder: 8 الخاتمة (الموديل)
+
+		measure 'Food need WFP (t)' =
+				SUM ( 'ml AidNeedGapMonthly'[need_wfp_tonnes] )
+			formatString: #,0
+			displayFolder: 8 الخاتمة (الموديل)
+
+		measure 'Food need minimum ration (t)' =
+				SUM ( 'ml AidNeedGapMonthly'[need_min_tonnes] )
+			formatString: #,0
+			displayFolder: 8 الخاتمة (الموديل)
+
+		measure 'Food coverage %' =
+				DIVIDE ( [Food delivered (t)], [Food need WFP (t)] )
+			formatString: 0%
+			displayFolder: 8 الخاتمة (الموديل)
+
+		measure 'Food gap (t)' =
+				SUM ( 'ml AidNeedGapMonthly'[gap_wfp_tonnes] )
+			formatString: #,0
+			displayFolder: 8 الخاتمة (الموديل)
+
+		measure 'Trucks needed to close gap' =
+				DIVIDE ( [Food gap (t)], 14.5 )
+			formatString: #,0
+			displayFolder: 8 الخاتمة (الموديل)
+
+		measure 'Food kg per person per day' =
+				DIVIDE ( [Food delivered (t)] * 1000, 2100000 * SUM ( 'ml AidNeedGapMonthly'[days] ) )
+			formatString: 0.00
+			displayFolder: 8 الخاتمة (الموديل)
+
+		measure 'Months below half of need' =
+				CALCULATE ( COUNTROWS ( 'ml AidNeedGapMonthly' ), 'ml AidNeedGapMonthly'[coverage_wfp_pct] < 0.5 )
+			formatString: #,0
+			displayFolder: 8 الخاتمة (الموديل)
+
+		measure 'Months in model' =
+				COUNTROWS ( 'ml AidNeedGapMonthly' )
+			formatString: #,0
+			displayFolder: 8 الخاتمة (الموديل)
+
+		measure 'Family cost pre-war (ILS)' =
+				IF (
+				    HASONEVALUE ( 'ml FamilyNeedCalculator'[family_size] ),
+				    SUM ( 'ml FamilyNeedCalculator'[cost_prewar_ils] ),
+				    CALCULATE ( SUM ( 'ml FamilyNeedCalculator'[cost_prewar_ils] ), 'ml FamilyNeedCalculator'[family_size] = 6 )
+				)
+			formatString: #,0
+			displayFolder: 8 الخاتمة (الموديل)
+
+		measure 'Family cost Jul 2025 (ILS)' =
+				IF (
+				    HASONEVALUE ( 'ml FamilyNeedCalculator'[family_size] ),
+				    SUM ( 'ml FamilyNeedCalculator'[cost_peak_ils] ),
+				    CALCULATE ( SUM ( 'ml FamilyNeedCalculator'[cost_peak_ils] ), 'ml FamilyNeedCalculator'[family_size] = 6 )
+				)
+			formatString: #,0
+			displayFolder: 8 الخاتمة (الموديل)
+
+		measure 'Family cost latest (ILS)' =
+				IF (
+				    HASONEVALUE ( 'ml FamilyNeedCalculator'[family_size] ),
+				    SUM ( 'ml FamilyNeedCalculator'[cost_latest_ils] ),
+				    CALCULATE ( SUM ( 'ml FamilyNeedCalculator'[cost_latest_ils] ), 'ml FamilyNeedCalculator'[family_size] = 6 )
+				)
+			formatString: #,0
+			displayFolder: 8 الخاتمة (الموديل)
+
+		measure 'Family cost increase x (Jul 2025)' =
+				DIVIDE ( [Family cost Jul 2025 (ILS)], [Family cost pre-war (ILS)] )
+			formatString: 0.0"x"
+			displayFolder: 8 الخاتمة (الموديل)
+
+		measure 'Family food need (kg per month)' =
+				IF (
+				    HASONEVALUE ( 'ml FamilyNeedCalculator'[family_size] ),
+				    CALCULATE ( SUM ( 'ml FamilyNeedCalculator'[qty_per_month] ), 'ml FamilyNeedCalculator'[unit] <> "m3" ),
+				    CALCULATE ( SUM ( 'ml FamilyNeedCalculator'[qty_per_month] ), 'ml FamilyNeedCalculator'[unit] <> "m3", 'ml FamilyNeedCalculator'[family_size] = 6 )
+				)
+			formatString: #,0
+			displayFolder: 8 الخاتمة (الموديل)
+
+		measure 'Family water need (m3 per month)' =
+				IF (
+				    HASONEVALUE ( 'ml FamilyNeedCalculator'[family_size] ),
+				    CALCULATE ( SUM ( 'ml FamilyNeedCalculator'[qty_per_month] ), 'ml FamilyNeedCalculator'[unit] = "m3" ),
+				    CALCULATE ( SUM ( 'ml FamilyNeedCalculator'[qty_per_month] ), 'ml FamilyNeedCalculator'[unit] = "m3", 'ml FamilyNeedCalculator'[family_size] = 6 )
+				)
+			formatString: 0.0
+			displayFolder: 8 الخاتمة (الموديل)
+
+		measure 'Top priority item' =
+				CALCULATE ( SELECTEDVALUE ( 'ml SupplyPriority'[item] ), 'ml SupplyPriority'[priority_rank] = 1 )
+			displayFolder: 8 الخاتمة (الموديل)
+
+		measure 'Priority times expected' =
+				MAX ( 'ml SupplyPriority'[times_expected] )
+			formatString: 0.0"x"
+			displayFolder: 8 الخاتمة (الموديل)
+
+		measure 'Source - Population' =
+				"المصدر: الجهاز المركزي للإحصاء الفلسطيني (PCBS)"
+			displayFolder: 0 المصادر
+
+		measure 'Source - Refugees' =
+				"المصدر: البنك الدولي / الأونروا"
+			displayFolder: 0 المصادر
+
+		measure 'Source - Damage' =
+				"المصدر: UNOSAT (صور الأقمار الصناعية) ووزارة الأشغال"
+			displayFolder: 0 المصادر
+
+		measure 'Source - West Bank demolitions' =
+				"المصدر: OCHA – الأمم المتحدة"
+			displayFolder: 0 المصادر
+
+		measure 'Source - Casualties' =
+				"المصدر: وزارة الصحة الفلسطينية عبر OCHA"
+			displayFolder: 0 المصادر
+
+		measure 'Source - Displacement' =
+				"المصدر: مركز رصد النزوح الداخلي (IDMC)"
+			displayFolder: 0 المصادر
+
+		measure 'Source - Prices' =
+				"المصدر: برنامج الأغذية العالمي (WFP) · من 2022 على مستوى المنطقة"
+			displayFolder: 0 المصادر
+
+		measure 'Source - IPC' =
+				"المصدر: التصنيف المرحلي المتكامل للأمن الغذائي (IPC)"
+			displayFolder: 0 المصادر
+
+		measure 'Source - Aid' =
+				"المصدر: الأونروا (الشاحنات 2023–2025) وآلية UN2720 (2025–2026)"
+			displayFolder: 0 المصادر
+
+		measure 'Source - Economy' =
+				"المصدر: البنك الدولي ومنظمة العمل الدولية (ILO)"
+			displayFolder: 0 المصادر
+
+		measure 'Source - Model' =
+				"حسابات الفريق: احتياج WFP (62,000 طن شهريًا) ومعايير Sphere"
+			displayFolder: 0 المصادر
+
+		measure 'Population (census & estimates)' =
+				IF ( MAX ( 'dim Year'[year] ) <= 2022, [Population] )
+			formatString: #,0
+			displayFolder: 1 الشعب واللاجئين
+
+		measure 'Population (pre-war projection)' =
+				IF ( MAX ( 'dim Year'[year] ) >= 2022, [Population] )
+			formatString: #,0
+			displayFolder: 1 الشعب واللاجئين
+
+		measure 'Pyramid value (female left)' =
+				-[Pyramid value]
+			formatString: #,0;#,0
+			displayFolder: 1 الشعب واللاجئين
+
+		measure 'Men and elderly killed' =
+				[Killed] - [Children killed] - [Women killed]
+			formatString: #,0
+			displayFolder: 3 الناس (الضحايا)
+
+		measure 'Displacement events (count)' =
+				COUNTROWS ( 'fact DisplacementEvent' )
+			formatString: #,0
+			displayFolder: 4 النزوح
+
+		measure 'Price x pre-war' =
+				DIVIDE ( [Price index], 100 )
+			formatString: 0.0
+			displayFolder: 5 الحياة اليومية
+
+		measure 'Peak price index x' =
+				DIVIDE ( MAXX ( VALUES ( 'dim Date'[year_month] ), [Price index] ), 100 )
+			formatString: 0
+			displayFolder: 5 الحياة اليومية
+
+		measure 'Gaza basket peak x' =
+				DIVIDE ( [Gaza basket index peak], 100 )
+			formatString: 0
+			displayFolder: 5 الحياة اليومية
+
+		measure 'Female unemployment rate %' =
+				VAR _y = CALCULATE ( MAX ( 'fact UnemploymentILO'[year] ), 'fact UnemploymentILO'[indicator_code] = "UNE_DEAP_SEX_AGE_RT", 'fact UnemploymentILO'[sex] = "Female", 'fact UnemploymentILO'[age_class] = "AGE_YTHADULT_YGE15" )
+				RETURN CALCULATE ( SUM ( 'fact UnemploymentILO'[value] ), 'fact UnemploymentILO'[indicator_code] = "UNE_DEAP_SEX_AGE_RT", 'fact UnemploymentILO'[sex] = "Female", 'fact UnemploymentILO'[age_class] = "AGE_YTHADULT_YGE15", 'fact UnemploymentILO'[year] = _y )
+			formatString: 0.0
+			displayFolder: 7 الاقتصاد
+
+		measure 'Unemployment by sex %' =
+				CALCULATE ( SUM ( 'fact UnemploymentILO'[value] ), 'fact UnemploymentILO'[indicator_code] = "UNE_DEAP_SEX_AGE_RT", 'fact UnemploymentILO'[age_class] = "AGE_YTHADULT_YGE15", 'fact UnemploymentILO'[sex] IN { "Female", "Male" } )
+			formatString: 0.0
+			displayFolder: 7 الاقتصاد
+
+		measure 'GDP waterfall step (billion USD)' =
+				VAR _y = MAX ( 'dim Year'[year] )
+				VAR _cur = CALCULATE ( SUM ( 'fact WorldBank'[value] ), 'fact WorldBank'[indicator_code] = "NY.GDP.MKTP.CD", 'dim Year'[year] = _y ) / 1000000000
+				VAR _prev = CALCULATE ( SUM ( 'fact WorldBank'[value] ), 'fact WorldBank'[indicator_code] = "NY.GDP.MKTP.CD", 'dim Year'[year] = _y - 1 ) / 1000000000
+				RETURN IF ( _y = 2022, _cur, _cur - _prev )
+			formatString: 0.00
+			displayFolder: 7 الاقتصاد
+
+		measure 'Region color' =
+				IF ( MAX ( 'dim Geography'[region_name] ) = "Gaza Strip", "#CE1126", "#007A3D" )
+			displayFolder: 1 الشعب واللاجئين
+
+		measure 'West Bank displaced' =
+				VAR _d = CALCULATE ( MAX ( 'fact CasualtiesDaily'[date_key] ), REMOVEFILTERS ( 'dim Geography' ), 'dim Geography'[geo_pcode] = "PS01", NOT ISBLANK ( 'fact CasualtiesDaily'[displaced_persons_cum] ) )
+				RETURN CALCULATE ( SUM ( 'fact CasualtiesDaily'[displaced_persons_cum] ), REMOVEFILTERS ( 'dim Geography' ), 'dim Geography'[geo_pcode] = "PS01", 'fact CasualtiesDaily'[date_key] = _d )
+			formatString: #,0
+			displayFolder: 3 الناس (الضحايا)
+
+		measure 'Largest event month' =
+				MAXX ( VALUES ( 'dim Date'[year_month] ), [Event figure] )
+			formatString: #,0
+			displayFolder: 4 النزوح
+
+		measure 'Exact events %' =
+				DIVIDE ( CALCULATE ( COUNTROWS ( 'fact DisplacementEvent' ), 'fact DisplacementEvent'[qualifier] = "total" ), COUNTROWS ( 'fact DisplacementEvent' ) )
+			formatString: 0.0%
+			displayFolder: 4 النزوح
+
+		measure 'Egypt trucks' =
+				CALCULATE ( [Aid trucks], 'fact AidTrucks'[donor_country] = "Egypt" )
+			formatString: #,0
+			displayFolder: 6 المساعدات
+
+		column Value
+			dataType: int64
+			isHidden
+			isNameInferred
+			sourceColumn: [Value]
+			summarizeBy: none
+
+		partition _Measures = calculated
+			mode: import
+			source = ROW("Value", 1)

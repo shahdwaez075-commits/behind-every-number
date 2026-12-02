@@ -1,0 +1,72 @@
+createOrReplace
+
+	table 'dim HalfYear'
+
+		column year_month
+			dataType: string
+			isNameInferred
+			sourceColumn: [year_month]
+
+		column half_label
+			dataType: string
+			isNameInferred
+			sourceColumn: [half_label]
+
+		partition 'dim HalfYear' = calculated
+			mode: import
+			source =
+				DISTINCT (
+				    SELECTCOLUMNS (
+				        'dim Date',
+				        "year_month", 'dim Date'[year_month],
+				        "half_label", RIGHT ( 'dim Date'[year], 2 ) & " H" & IF ( 'dim Date'[month] <= 6, 1, 2 )
+				    )
+				)
+
+	table 'dim Crossing'
+
+		column crossing
+			dataType: string
+			isNameInferred
+			sourceColumn: [crossing]
+
+		column crossing_ar
+			dataType: string
+			isNameInferred
+			sourceColumn: [crossing_ar]
+
+		column latitude
+			dataType: double
+			dataCategory: Latitude
+			isNameInferred
+			sourceColumn: [latitude]
+
+		column longitude
+			dataType: double
+			dataCategory: Longitude
+			isNameInferred
+			sourceColumn: [longitude]
+
+		partition 'dim Crossing' = calculated
+			mode: import
+			source =
+				DATATABLE (
+				    "crossing", STRING, "crossing_ar", STRING, "latitude", DOUBLE, "longitude", DOUBLE,
+				    {
+				        { "Kerem Shalom", "كرم أبو سالم", 31.228, 34.284 },
+				        { "Rafah Crossing", "معبر رفح", 31.247, 34.259 },
+				        { "Western Erez", "إيرز الغربي", 31.575, 34.495 },
+				        { "Erez", "إيرز", 31.556, 34.527 },
+				        { "Gate 96", "بوابة 96", 31.415, 34.445 },
+				        { "JLOTS", "الرصيف البحري", 31.470, 34.405 },
+				        { "Kissufim", "كيسوفيم", 31.375, 34.385 }
+				    }
+				)
+
+	relationship r44_date_half
+		fromColumn: 'dim Date'.year_month
+		toColumn: 'dim HalfYear'.year_month
+
+	relationship r45_aid_crossing
+		fromColumn: 'fact AidTrucks'.crossing
+		toColumn: 'dim Crossing'.crossing
